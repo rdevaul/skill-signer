@@ -328,8 +328,11 @@ def find_clutter(files) -> List[str]:
 
 def read_frontmatter(skill_dir: Path) -> Dict[str, str]:
     """
-    Read simple `key: value` lines from SKILL.md's front matter (the block
-    between two `---` lines at the top). Only plain one-line values are read.
+    Read `key: value` lines from SKILL.md's front matter (the block between
+    two `---` lines at the top). A value is one line, optionally quoted, or a
+    YAML block scalar: `>` (folded: its lines joined with spaces) or `|`
+    (literal: its lines kept), each with its lines indented below the key.
+    Nothing else of YAML is read.
     """
     try:
         lines = (Path(skill_dir) / "SKILL.md").read_text(encoding="utf-8").splitlines()
@@ -338,16 +341,34 @@ def read_frontmatter(skill_dir: Path) -> Dict[str, str]:
     if not lines or lines[0].strip() != "---":
         return {}
     result: Dict[str, str] = {}
-    for line in lines[1:]:
+    index = 1
+    while index < len(lines):
+        line = lines[index]
+        index += 1
         if line.strip() == "---":
             return result
         key, sep, value = line.partition(":")
-        if sep and key.strip() and not key.startswith((" ", "\t", "#")):
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-                value = value[1:-1]
-            if value:
-                result[key.strip()] = value
+        if not sep or not key.strip() or key.startswith((" ", "\t", "#")):
+            continue
+        value = value.strip()
+        if value[:1] in (">", "|") and value[1:].strip("+-") == "":
+            # A block scalar: the indented lines that follow.
+            block = []
+            while index < len(lines) and (
+                lines[index].startswith((" ", "\t")) or not lines[index].strip()
+            ):
+                block.append(lines[index].strip())
+                index += 1
+            while block and not block[-1]:
+                block.pop()
+            if value[0] == ">":
+                value = " ".join(part for part in block if part)
+            else:
+                value = "\n".join(block)
+        elif len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if value:
+            result[key.strip()] = value
     return {}  # no closing line: not front matter
 
 

@@ -492,3 +492,29 @@ def test_cli_publish_explains_version_2(tmp_path, skill):
     out, code = run_cli("publish", str(skill), "--registry", "http://127.0.0.1:1")
     assert code == 1
     assert "registry does not accept yet" in out
+
+
+def test_front_matter_block_scalars_are_read(tmp_path):
+    (tmp_path / "SKILL.md").write_text(
+        "---\n"
+        "name: voron\n"
+        "description: >\n"
+        "  Voron, god of fabrication.\n"
+        "  Use for printing questions.\n"
+        "notes: |\n"
+        "  line one\n"
+        "  line two\n"
+        "version: '1.2'\n"
+        "---\n"
+        "# Voron\n"
+    )
+    front = manifest_v2.read_frontmatter(tmp_path)
+    assert front["description"] == "Voron, god of fabrication. Use for printing questions."
+    assert front["notes"] == "line one\nline two"
+    assert front["version"] == "1.2"
+    assert front["name"] == "voron"
+
+
+def test_a_bare_block_indicator_is_never_the_description(tmp_path):
+    (tmp_path / "SKILL.md").write_text("---\ndescription: >\n---\n")
+    assert "description" not in manifest_v2.read_frontmatter(tmp_path)
